@@ -269,6 +269,17 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
   check('privacy (EN): loads in English with the same content', (await p.locator('h1').innerText()).toUpperCase().includes('PRIVACY NOTICE') && ['AIO9', 'name', 'business', 'email', 'industry', 'message', "doesn't use cookies"].every((w) => privacyEnText.includes(w)) && !['Aviso', 'Empresa', 'correo', 'Contactar'].some((w) => privacyEnText.includes(w)));
   check('sitemap lists the privacy notice', sitemap.includes('/es/privacy</loc>') && sitemap.includes('/en/privacy</loc>'));
 
+  // Privacy policy and terms of the AIO9 Publicador app (links given to Meta)
+  for (const [lang, doc, h1, words] of [['es', 'privacy', 'POLÍTICA DE PRIVACIDAD', ['AIO9 Publicador', 'Cómo borrar tus datos']], ['es', 'terms', 'TÉRMINOS DE USO', ['AIO9 Publicador']], ['en', 'privacy', 'PRIVACY POLICY', ['AIO9 Publicador', 'How to delete your data']], ['en', 'terms', 'TERMS OF USE', ['AIO9 Publicador']]]) {
+    const path = `/${lang}/publisher/${doc}`;
+    const r = await p.request.get(base + path); const html = await r.text();
+    check(`publisher ${doc} (${lang.toUpperCase()}): in the HTML without JavaScript, canonical set`, r.status() === 200 && words.every((w) => html.includes(w)) && html.includes(`${path}"`));
+    await p.goto(base + path, { waitUntil: 'networkidle' });
+    check(`publisher ${doc} (${lang.toUpperCase()}): shows its own title`, (await p.locator('h1').innerText()).toUpperCase().includes(h1));
+  }
+  check('publisher: the data deletion link has its section', (await (await p.request.get(base + '/es/publisher/privacy')).text()).includes('id="data-deletion"'));
+  check('publisher: unknown document → 404', (await p.request.get(base + '/es/publisher/otro', { failOnStatusCode: false })).status() === 404);
+
   // 404: status 404 with the CSP nonce; the page itself (rendered in the browser) in the right language
   const nf = async (path, lang = 'es-ES') => { const r = await p.request.get(base + path, { headers: { 'accept-language': lang }, failOnStatusCode: false }); const html = await r.text(); const n = /'nonce-([^']+)'/.exec(r.headers()['content-security-policy'] || '')?.[1]; const tags = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]); return { status: r.status(), noindex: html.includes('name="robots" content="noindex'), nonced: !!n && tags.length > 0 && tags.every((t) => t.includes(`nonce="${n}"`)) }; };
   const nfStatus = await Promise.all([nf('/es/no-existe'), nf('/en/nope'), nf('/fr'), nf('/xyz/abc', 'en-US,en;q=0.9')]);
